@@ -1,0 +1,35 @@
+services:
+  # 1) Veritabanı container'ı
+  db:
+    image: postgres:17
+    container_name: personel-db
+    environment:
+      POSTGRES_USER: personel
+      POSTGRES_PASSWORD: personel123
+      POSTGRES_DB: personeldb
+    ports:
+      - "5433:5432"          # Mac'in 5433 portu -> container'ın 5432 portu
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # veri container silinse de kalsın
+    healthcheck:             # "veritabanı bağlantı kabul ediyor mu?" kontrolü
+      test: ["CMD-SHELL", "pg_isready -U personel -d personeldb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # 2) .NET API container'ı
+  api:
+    build: ./PersonelTakip.Api      # image'ı bu klasördeki Dockerfile ile üret
+    container_name: personel-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # Container içinden veritabanına "localhost" ile değil servis adı "db" ile ulaşılır
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=personeldb;Username=personel;Password=personel123"
+    ports:
+      - "5080:8080"          # Mac'in 5080 portu -> API'nin container içindeki 8080 portu
+    depends_on:
+      db:
+        condition: service_healthy  # veritabanı hazır olmadan API başlamasın
+
+volumes:
+  pgdata:
