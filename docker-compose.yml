@@ -31,5 +31,14 @@ services:
       db:
         condition: service_healthy  # veritabanı hazır olmadan API başlamasın
 
+  # 3) React arayüzü (nginx ile sunulur)
+  web:
+    build: ./frontend               # image'ı frontend/Dockerfile ile üret
+    container_name: personel-web
+    ports:
+      - "3000:80"            # Mac'in 3000 portu -> nginx'in container içindeki 80 portu
+    depends_on:
+      - api
+
 volumes:
   pgdata:

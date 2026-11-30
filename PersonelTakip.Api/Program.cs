@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using PersonelTakip.Api.Data;
 using PersonelTakip.Api.Middleware;
@@ -22,8 +23,16 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 // "Biri IEmployeeService isterse ona EmployeeService ver" (her HTTP isteği için yeni bir tane)
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
+builder.Services.AddScoped<IAttendanceService, AttendanceService>();
+builder.Services.AddScoped<ILeaveService, LeaveService>();
+builder.Services.AddScoped<IPayrollService, PayrollService>();
 
-builder.Services.AddControllers();
+// Saat bilgisi tüm uygulamada tek: Singleton (uygulama boyunca tek nesne)
+builder.Services.AddSingleton<ICompanyClock, CompanyClock>();
+
+// Enum'lar JSON'da sayı yerine metin olarak gitsin: "Paid" / "Unpaid"
+builder.Services.AddControllers()
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // Swagger: API'yi tarayıcıdan deneyebileceğimiz test arayüzü
 builder.Services.AddEndpointsApiExplorer();

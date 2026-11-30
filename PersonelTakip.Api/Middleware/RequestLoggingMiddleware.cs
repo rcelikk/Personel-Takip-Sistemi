@@ -3,7 +3,8 @@ using System.Diagnostics;
 namespace PersonelTakip.Api.Middleware;
 
 // MIDDLEWARE: Her HTTP isteği controller'a ulaşmadan önce ve cevap dönerken buradan geçer.
-// Burada her isteği süresiyle birlikte logluyoruz -> Docker Desktop > Logs'ta görünür.
+// 1) Her isteği süresiyle birlikte loglar -> Docker Desktop > Logs'ta görünür
+// 2) Servislerden fırlatılan hataları uygun HTTP cevabına çevirir (merkezi hata yönetimi)
 public class RequestLoggingMiddleware
 {
     private readonly RequestDelegate _next;
@@ -22,13 +23,24 @@ public class RequestLoggingMiddleware
         {
             await _next(context);   // isteği zincirdeki bir sonraki adıma (sonunda controller'a) ilet
         }
+        catch (ArgumentException ex)
+        {
+            // İş kuralı ihlali (örn. "zaten işe başladı") -> 400 Bad Request
+            _logger.LogWarning("İş kuralı hatası: {Message}", ex.Message);
+            await WriteError(context, StatusCodes.Status400BadRequest, ex.Message);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            // Kayıt bulunamadı -> 404 Not Found
+            _logger.LogWarning("Bulunamadı: {Message}", ex.Message);
+            await WriteError(context, StatusCodes.Status404NotFound, ex.Message);
+        }
         catch (Exception ex)
         {
-            // Beklenmeyen bir hata olursa hem logla hem 500 dön
+            // Beklenmeyen hata -> 500, ayrıntıyı logla ama kullanıcıya gösterme
             _logger.LogError(ex, "Beklenmeyen hata: {Method} {Path}",
                 context.Request.Method, context.Request.Path);
-            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-            await context.Response.WriteAsJsonAsync(new { error = "Sunucu hatası oluştu." });
+            await WriteError(context, StatusCodes.Status500InternalServerError, "Sunucu hatası oluştu.");
         }
         finally
         {
@@ -37,5 +49,11 @@ public class RequestLoggingMiddleware
                 context.Request.Method, context.Request.Path,
                 context.Response.StatusCode, stopwatch.ElapsedMilliseconds);
         }
+    }
+
+    private static async Task WriteError(HttpContext context, int statusCode, string message)
+    {
+        context.Response.StatusCode = statusCode;
+        await context.Response.WriteAsJsonAsync(new { error = message });
     }
 }
