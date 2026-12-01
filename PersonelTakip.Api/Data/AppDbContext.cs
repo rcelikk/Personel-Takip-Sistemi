@@ -33,8 +33,8 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.Employee).WithMany()
                 .HasForeignKey(x => x.EmployeeId)
                 .OnDelete(DeleteBehavior.Cascade);
-            // Personel + gün üzerinden hızlı arama için index (bir günde birden fazla oturum olabilir
-            e.HasIndex(x => new { x.EmployeeId, x.WorkDate });
+            // Bir personelin aynı gün için tek kaydı olabilir
+            e.HasIndex(x => new { x.EmployeeId, x.WorkDate }).IsUnique();
         });
 
         modelBuilder.Entity<Leave>(e =>

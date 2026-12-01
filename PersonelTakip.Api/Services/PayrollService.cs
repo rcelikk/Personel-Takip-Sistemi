@@ -97,40 +97,29 @@ public class PayrollService : IPayrollService
                     continue;
                 }
                 
-                // O günün TÜM oturumları
-                var records = attendances
-                    .Where(a => a.EmployeeId == emp.Id && a.WorkDate == day)
-                    .ToList();
-
-// Bugün veya ileri tarih: gün bitmedi, sadece kapanmış oturumları say, kesinti yok
+                // 3) Bugün veya ileri bir tarih: gün henüz bitmedi, kesinti yok
+                var record = attendances.FirstOrDefault(a => a.EmployeeId == emp.Id && a.WorkDate == day);
                 if (day >= today)
                 {
-                    foreach (var r in records.Where(r => r.CheckOut is not null))
-                        workedHours += HoursInsideShift(emp, r.CheckIn, r.CheckOut!.Value);
+                    if (record?.CheckOut is not null)
+                        workedHours += HoursInsideShift(emp, record.CheckIn, record.CheckOut.Value);
                     continue;
                 }
 
-// Geçmiş gün, hiç oturum yok -> gelmedi
-                if (records.Count == 0)            // ← BOŞLUK 1: "hiç kayıt yoksa" koşulu
+                // 4) Geçmiş gün, kayıt yok -> gelmedi
+                if (record is null)
                 {
                     absentDays++;
                     continue;
                 }
 
-// Geçmiş gün: bütün oturumların mesai içindeki sürelerini topla
-                decimal worked = 0;
-                foreach (var r in records)
-                {
-                    var checkOut = r.CheckOut ?? emp.ShiftEnd;   // çıkış unutulduysa mesai bitişi kabul edilir
-                    worked += HoursInsideShift(emp, r.CheckIn, checkOut);  // ← BOŞLUK 2: bu oturumun mesai içindeki süresi
-                }
-
-// Güvenlik: oturumlar çakışırsa (düzeltme kaydı hatası vb.) günlük mesaiyi aşmasın
-                worked = Math.Min(worked, dailyHours);
-
+                // 5) Kayıt var -> mesai içinde kalan süreyi say
+                var checkOut = record.CheckOut ?? emp.ShiftEnd;   // çıkış unutulduysa mesai bitişi kabul edilir
+                var worked = HoursInsideShift(emp, record.CheckIn, checkOut);
                 workedHours += worked;
                 missingHours += dailyHours - worked;
             }
+
             var deductedHours = missingHours + (absentDays + unpaidLeaveDays + notEmployedDays) * dailyHours;
             var deduction = Math.Round(deductedHours * hourlyRate, 2);
             var netSalary = Math.Max(0, emp.MonthlySalary - deduction);

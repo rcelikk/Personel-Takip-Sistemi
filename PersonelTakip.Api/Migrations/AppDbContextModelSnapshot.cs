@@ -44,7 +44,8 @@ namespace PersonelTakip.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId", "WorkDate");
+                    b.HasIndex("EmployeeId", "WorkDate")
+                        .IsUnique();
 
                     b.ToTable("Attendances");
                 });
