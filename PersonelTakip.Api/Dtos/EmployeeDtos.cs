@@ -30,6 +30,10 @@ public class EmployeeRequest
     public TimeOnly ShiftEnd { get; set; } = new(18, 0);
     public DateOnly HireDate { get; set; }
     public DateOnly? TerminationDate { get; set; }
+
+    // Personelin sisteme giriş şifresi.
+    // Eklemede zorunlu; güncellemede boş bırakılırsa şifre değişmez.
+    [MinLength(6)] public string? Password { get; set; }
 }
 
 // Entity -> DTO dönüşümü tek bir yerde

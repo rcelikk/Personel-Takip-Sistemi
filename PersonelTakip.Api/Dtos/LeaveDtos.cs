@@ -10,11 +10,14 @@ public record LeaveDto(
     DateOnly StartDate,
     DateOnly EndDate,
     LeaveType Type,
+    LeaveStatus Status,
     string? Note);
 
+// İzin ekleme / talep etme isteği.
+// Personel gönderirse EmployeeId dikkate alınmaz, token'daki personel kullanılır.
 public class LeaveRequest
 {
-    [Range(1, int.MaxValue)] public int EmployeeId { get; set; }
+    public int EmployeeId { get; set; }
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
     public LeaveType Type { get; set; }
@@ -26,5 +29,5 @@ public static class LeaveMapping
     public static LeaveDto ToDto(this Leave l) => new(
         l.Id, l.EmployeeId,
         $"{l.Employee?.FirstName} {l.Employee?.LastName}".Trim(),
-        l.StartDate, l.EndDate, l.Type, l.Note);
+        l.StartDate, l.EndDate, l.Type, l.Status, l.Note);
 }

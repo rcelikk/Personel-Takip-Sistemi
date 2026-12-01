@@ -29,6 +29,12 @@ public class RequestLoggingMiddleware
             _logger.LogWarning("İş kuralı hatası: {Message}", ex.Message);
             await WriteError(context, StatusCodes.Status400BadRequest, ex.Message);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            // Yetkisiz işlem (örn. başkasının iznini silmek) -> 403 Forbidden
+            _logger.LogWarning("Yetkisiz işlem: {Message}", ex.Message);
+            await WriteError(context, StatusCodes.Status403Forbidden, ex.Message);
+        }
         catch (KeyNotFoundException ex)
         {
             // Kayıt bulunamadı -> 404 Not Found
@@ -45,9 +51,13 @@ public class RequestLoggingMiddleware
         finally
         {
             stopwatch.Stop();
-            _logger.LogInformation("HTTP {Method} {Path} -> {StatusCode} ({ElapsedMs} ms)",
+            // İsteği kim yaptı? (giriş yapılmışsa token'daki e-posta, yoksa "anonim")
+            var who = context.User.Identity?.IsAuthenticated == true
+                ? context.User.FindFirst("email")?.Value
+                : "anonim";
+            _logger.LogInformation("HTTP {Method} {Path} -> {StatusCode} ({ElapsedMs} ms) [{User}]",
                 context.Request.Method, context.Request.Path,
-                context.Response.StatusCode, stopwatch.ElapsedMilliseconds);
+                context.Response.StatusCode, stopwatch.ElapsedMilliseconds, who);
         }
     }
 

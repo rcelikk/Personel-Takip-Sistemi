@@ -21,6 +21,7 @@ export interface EmployeeRequest {
   shiftEnd: string;
   hireDate: string;
   terminationDate: string | null;
+  password: string | null;   // eklemede zorunlu, güncellemede boşsa şifre değişmez
 }
 
 // Giriş-çıkış kaydı (backend'deki AttendanceDto)
@@ -41,6 +42,7 @@ export interface ManualAttendanceRequest {
 }
 
 export type LeaveType = 'Paid' | 'Unpaid';
+export type LeaveStatus = 'Approved' | 'Pending' | 'Rejected';
 
 // İzin kaydı (backend'deki LeaveDto)
 export interface Leave {
@@ -50,6 +52,7 @@ export interface Leave {
   startDate: string;
   endDate: string;
   type: LeaveType;
+  status: LeaveStatus;
   note: string | null;
 }
 
@@ -77,4 +80,22 @@ export interface Payroll {
   notEmployedDays: number;
   deduction: number;
   netSalary: number;
+}
+
+// ---- Giriş (authentication) ----
+export type UserRole = 'Admin' | 'Employee';
+
+// Giriş yapan kullanıcı (backend'deki UserDto)
+export interface UserInfo {
+  id: number;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  employeeId: number | null;
+}
+
+export interface LoginResponse {
+  token: string;
+  expiresAtUtc: string;
+  user: UserInfo;
 }

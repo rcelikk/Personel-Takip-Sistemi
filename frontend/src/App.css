@@ -9,7 +9,7 @@ body {
 
 .page { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
 
-.header { margin-bottom: 24px; }
+.header { margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .header h1 { margin: 0; font-size: 28px; }
 .subtitle { margin: 4px 0 0; color: #6b7280; }
 
@@ -87,6 +87,32 @@ td { padding: 12px 8px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
 tfoot td { border-top: 2px solid #e5e7eb; border-bottom: none; }
 
 .info ul { margin: 0; padding-left: 20px; color: #374151; font-size: 14px; line-height: 1.7; }
+
+/* Kullanıcı kutusu (sağ üst) */
+.user-box { display: flex; align-items: center; gap: 12px; text-align: right; }
+.small-text { font-size: 12px; }
+
+/* Giriş ekranı */
+.login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.login-card { width: 100%; max-width: 400px; }
+.login-card h1 { margin: 0; font-size: 24px; }
+.login-card .muted { margin: 0 0 8px; }
+.demo-accounts {
+  display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #6b7280;
+  background: #f9fafb; border: 1px dashed #d1d5db; border-radius: 8px; padding: 10px 12px; margin-top: 4px;
+}
+
+/* Personelin "Bugün" kartı */
+.today-card { display: flex; flex-direction: column; gap: 16px; }
+.today-card h2 { margin: 0; }
+.today-times { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.today-times > div { display: flex; flex-direction: column; gap: 4px; background: #f9fafb; border-radius: 10px; padding: 14px 16px; }
+.today-actions { display: flex; gap: 12px; }
+.btn.big { padding: 14px 22px; font-size: 16px; flex: 1; }
+
+.card-header input, .card-header select { width: auto; }
+.badge-red { background: #fee2e2; color: #991b1b; }
+.ml { margin-left: 8px; vertical-align: middle; }
 
 @media (max-width: 900px) {
   .layout, .stats { grid-template-columns: 1fr; }

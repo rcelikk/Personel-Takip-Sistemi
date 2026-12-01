@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PersonelTakip.Api.Data;
 using PersonelTakip.Api.Dtos;
@@ -10,12 +11,14 @@ namespace PersonelTakip.Api.Services;
 public class EmployeeService : IEmployeeService
 {
     private readonly AppDbContext _db;
+    private readonly IPasswordHasher<User> _hasher;
     private readonly ILogger<EmployeeService> _logger;
 
-    // Dependency Injection: bu iki nesneyi biz "new"lemiyoruz, .NET bize veriyor (Program.cs'te kayıtlı)
-    public EmployeeService(AppDbContext db, ILogger<EmployeeService> logger)
+    // Dependency Injection: bu nesneleri biz "new"lemiyoruz, .NET bize veriyor (Program.cs'te kayıtlı)
+    public EmployeeService(AppDbContext db, IPasswordHasher<User> hasher, ILogger<EmployeeService> logger)
     {
         _db = db;
+        _hasher = hasher;
         _logger = logger;
     }
 
@@ -34,18 +37,35 @@ public class EmployeeService : IEmployeeService
         return employee?.ToDto();
     }
 
+    // Personeli ekler ve aynı anda ona bir giriş hesabı (User) açar
     public async Task<EmployeeDto> CreateAsync(EmployeeRequest request)
     {
         Validate(request);
+        if (string.IsNullOrWhiteSpace(request.Password))
+            throw new ArgumentException("Yeni personel için giriş şifresi zorunlu.");
+
+        var email = request.Email.Trim().ToLowerInvariant();
+        if (await _db.Employees.AnyAsync(e => e.Email == email) || await _db.Users.AnyAsync(u => u.Email == email))
+            throw new ArgumentException("Bu e-posta adresi zaten kullanılıyor.");
 
         var employee = new Employee();
         Apply(employee, request);
 
-        _db.Employees.Add(employee);
-        await _db.SaveChangesAsync();   // INSERT burada çalışır
+        var user = new User
+        {
+            Email = employee.Email,
+            DisplayName = $"{employee.FirstName} {employee.LastName}",
+            Role = UserRole.Employee,
+            Employee = employee          // ilişki: EF Core önce Employee'yi kaydedip id'sini User'a yazar
+        };
+        user.PasswordHash = _hasher.HashPassword(user, request.Password);
 
-        _logger.LogInformation("Personel eklendi: {EmployeeId} {FullName}",
-            employee.Id, $"{employee.FirstName} {employee.LastName}");
+        _db.Employees.Add(employee);
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();   // ikisi tek işlemde (transaction) kaydedilir
+
+        _logger.LogInformation("Personel eklendi: {EmployeeId} {FullName} (giriş hesabı açıldı)",
+            employee.Id, user.DisplayName);
 
         return employee.ToDto();
     }
@@ -61,7 +81,23 @@ public class EmployeeService : IEmployeeService
             return null;
         }
 
+        var email = request.Email.Trim().ToLowerInvariant();
+        if (await _db.Employees.AnyAsync(e => e.Email == email && e.Id != id) ||
+            await _db.Users.AnyAsync(u => u.Email == email && u.EmployeeId != id))
+            throw new ArgumentException("Bu e-posta adresi zaten kullanılıyor.");
+
         Apply(employee, request);
+
+        // Bağlı giriş hesabını da güncel tut
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.EmployeeId == id);
+        if (user is not null)
+        {
+            user.Email = employee.Email;
+            user.DisplayName = $"{employee.FirstName} {employee.LastName}";
+            if (!string.IsNullOrWhiteSpace(request.Password))
+                user.PasswordHash = _hasher.HashPassword(user, request.Password);
+        }
+
         await _db.SaveChangesAsync();   // UPDATE burada çalışır
 
         _logger.LogInformation("Personel güncellendi: {EmployeeId}", id);
@@ -77,6 +113,7 @@ public class EmployeeService : IEmployeeService
             return false;
         }
 
+        // Giriş hesabı, giriş-çıkış ve izin kayıtları da silinir (AppDbContext'teki Cascade ayarı)
         _db.Employees.Remove(employee);
         await _db.SaveChangesAsync();   // DELETE burada çalışır
 

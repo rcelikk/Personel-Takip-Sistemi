@@ -1,8 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  addManualAttendance, checkIn, checkOut, deleteAttendance,
-  getEmployeeAttendance, getTodayAttendance,
-} from '../api';
+import { addManualAttendance, deleteAttendance, getEmployeeAttendance, getTodayAttendance } from '../api';
 import type { Attendance, Employee } from '../types';
 import { currentMonthIso, formatDate, formatHours, formatTime, hoursBetween, todayIso } from '../format';
 
@@ -10,23 +7,22 @@ interface Props {
   employees: Employee[];
 }
 
-// Giriş-çıkış ekranı:
-//  1) Bugün: her personel için "İşe başladım" / "İşi bitirdim" butonları
-//  2) Geçmiş gün için elle kayıt
+// YÖNETİCİ giriş-çıkış ekranı:
+//  1) Bugün kim geldi, kim çıktı (sadece izleme; yönetici kimse adına giriş yapamaz)
+//  2) Geçmiş gün için düzeltme kaydı
 //  3) Seçilen personelin aylık kayıtları
 export default function AttendancePanel({ employees }: Props) {
   const active = employees.filter((e) => !e.terminationDate);
 
   const [today, setToday] = useState<Attendance[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<number | null>(null);
 
   // Aylık kayıtlar
   const [selectedId, setSelectedId] = useState<number>(active[0]?.id ?? 0);
   const [month, setMonth] = useState(currentMonthIso());
   const [records, setRecords] = useState<Attendance[]>([]);
 
-  // Elle kayıt formu
+  // Düzeltme kaydı formu
   const [manual, setManual] = useState({ employeeId: 0, workDate: '', checkIn: '09:00', checkOut: '18:00' });
   const [manualError, setManualError] = useState<string | null>(null);
 
@@ -50,22 +46,6 @@ export default function AttendancePanel({ employees }: Props) {
 
   useEffect(() => { loadToday(); }, []);
   useEffect(() => { loadRecords(); }, [selectedId, month]);
-
-  // İşe başladım / İşi bitirdim
-  async function handleAction(employeeId: number, action: 'in' | 'out') {
-    setError(null);
-    setBusyId(employeeId);
-    try {
-      if (action === 'in') await checkIn(employeeId);
-      else await checkOut(employeeId);
-      await loadToday();
-      if (employeeId === selectedId) await loadRecords();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusyId(null);
-    }
-  }
 
   async function handleManual(e: FormEvent) {
     e.preventDefault();
@@ -98,12 +78,13 @@ export default function AttendancePanel({ employees }: Props) {
 
   return (
     <div className="stack">
-      {/* 1) BUGÜN */}
+      {/* 1) BUGÜN (izleme) */}
       <section className="card">
         <div className="card-header">
           <h2>Bugün · {formatDate(todayIso())}</h2>
           <button className="btn btn-secondary" onClick={loadToday}>Yenile</button>
         </div>
+        <p className="muted small">Giriş-çıkışı her personel kendi hesabından yapar. Bu ekran sadece izleme içindir.</p>
 
         {error && <div className="alert">{error}</div>}
 
@@ -116,13 +97,11 @@ export default function AttendancePanel({ employees }: Props) {
                 <th>Giriş</th>
                 <th>Çıkış</th>
                 <th>Durum</th>
-                <th></th>
               </tr>
             </thead>
             <tbody>
               {active.map((emp) => {
                 const rec = today.find((a) => a.employeeId === emp.id);
-                const status = !rec ? 'none' : rec.checkOut ? 'done' : 'working';
                 return (
                   <tr key={emp.id}>
                     <td className="strong">{emp.firstName} {emp.lastName}</td>
@@ -130,25 +109,9 @@ export default function AttendancePanel({ employees }: Props) {
                     <td>{formatTime(rec?.checkIn ?? null)}</td>
                     <td>{formatTime(rec?.checkOut ?? null)}</td>
                     <td>
-                      {status === 'none' && <span className="badge badge-gray">Gelmedi</span>}
-                      {status === 'working' && <span className="badge badge-blue">Çalışıyor</span>}
-                      {status === 'done' && <span className="badge badge-green">Bitirdi</span>}
-                    </td>
-                    <td className="right actions">
-                      <button
-                        className="btn btn-success"
-                        disabled={status !== 'none' || busyId === emp.id}
-                        onClick={() => handleAction(emp.id, 'in')}
-                      >
-                        İşe başladım
-                      </button>
-                      <button
-                        className="btn btn-warning"
-                        disabled={status !== 'working' || busyId === emp.id}
-                        onClick={() => handleAction(emp.id, 'out')}
-                      >
-                        İşi bitirdim
-                      </button>
+                      {!rec && <span className="badge badge-gray">Gelmedi</span>}
+                      {rec && !rec.checkOut && <span className="badge badge-blue">Çalışıyor</span>}
+                      {rec?.checkOut && <span className="badge badge-green">Bitirdi</span>}
                     </td>
                   </tr>
                 );
@@ -159,10 +122,10 @@ export default function AttendancePanel({ employees }: Props) {
       </section>
 
       <div className="layout">
-        {/* 2) ELLE KAYIT */}
+        {/* 2) DÜZELTME KAYDI */}
         <form className="card form" onSubmit={handleManual}>
-          <h2>Geçmiş Gün İçin Kayıt</h2>
-          <p className="muted small">Unutulan giriş-çıkışlar için.</p>
+          <h2>Düzeltme Kaydı</h2>
+          <p className="muted small">Geçmiş bir gün için unutulan giriş-çıkışı düzeltmek içindir.</p>
           <label>
             Personel
             <select
@@ -210,42 +173,47 @@ export default function AttendancePanel({ employees }: Props) {
               <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
             </div>
           </div>
-
-          {records.length === 0 ? (
-            <p className="muted">Bu ay için kayıt yok.</p>
-          ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Tarih</th>
-                    <th>Giriş</th>
-                    <th>Çıkış</th>
-                    <th className="right">Süre</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {records.map((r) => {
-                    const hours = hoursBetween(r.checkIn, r.checkOut);
-                    return (
-                      <tr key={r.id}>
-                        <td>{formatDate(r.workDate)}</td>
-                        <td>{formatTime(r.checkIn)}</td>
-                        <td>{formatTime(r.checkOut)}</td>
-                        <td className="right">{hours === null ? '—' : formatHours(hours)}</td>
-                        <td className="right">
-                          <button className="btn btn-danger" onClick={() => handleDelete(r)}>Sil</button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <RecordsTable records={records} onDelete={handleDelete} />
         </section>
       </div>
+    </div>
+  );
+}
+
+// Aylık kayıt tablosu (yönetici ve personel ekranında ortak)
+export function RecordsTable({ records, onDelete }: { records: Attendance[]; onDelete?: (r: Attendance) => void }) {
+  if (records.length === 0) return <p className="muted">Bu ay için kayıt yok.</p>;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tarih</th>
+            <th>Giriş</th>
+            <th>Çıkış</th>
+            <th className="right">Süre</th>
+            {onDelete && <th></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {records.map((r) => {
+            const hours = hoursBetween(r.checkIn, r.checkOut);
+            return (
+              <tr key={r.id}>
+                <td>{formatDate(r.workDate)}</td>
+                <td>{formatTime(r.checkIn)}</td>
+                <td>{formatTime(r.checkOut)}</td>
+                <td className="right">{hours === null ? '—' : formatHours(hours)}</td>
+                {onDelete && (
+                  <td className="right">
+                    <button className="btn btn-danger" onClick={() => onDelete(r)}>Sil</button>
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -1,16 +1,25 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { createLeave, deleteLeave, getLeaves } from '../api';
-import type { Employee, Leave, LeaveType } from '../types';
+import { approveLeave, createLeave, deleteLeave, getLeaves, rejectLeave } from '../api';
+import type { Employee, Leave, LeaveStatus, LeaveType } from '../types';
 import { formatDate } from '../format';
 
 interface Props {
-  employees: Employee[];
+  isAdmin: boolean;
+  employees: Employee[];   // yönetici için personel listesi; personel için boş
 }
 
 const emptyForm = { employeeId: 0, startDate: '', endDate: '', type: 'Paid' as LeaveType, note: '' };
 
-// İzin ekranı: izin ekleme formu + izin listesi
-export default function LeavesPanel({ employees }: Props) {
+const STATUS_LABEL: Record<LeaveStatus, { text: string; css: string }> = {
+  Approved: { text: 'Onaylandı', css: 'badge-green' },
+  Pending: { text: 'Onay bekliyor', css: 'badge-amber' },
+  Rejected: { text: 'Reddedildi', css: 'badge-red' },
+};
+
+// İzin ekranı (iki rol için ortak bileşen)
+//  - Yönetici: herkese izin ekler (doğrudan onaylı), talepleri onaylar / reddeder
+//  - Personel: kendine izin talep eder, sadece kendi izinlerini görür
+export default function LeavesPanel({ isAdmin, employees }: Props) {
   const active = employees.filter((e) => !e.terminationDate);
   const [leaves, setLeaves] = useState<Leave[]>([]);
   const [form, setForm] = useState(emptyForm);
@@ -19,7 +28,7 @@ export default function LeavesPanel({ employees }: Props) {
 
   async function load() {
     try {
-      setLeaves(await getLeaves());
+      setLeaves(await getLeaves());   // backend role göre filtreler
     } catch (e) {
       setListError((e as Error).message);
     }
@@ -32,7 +41,7 @@ export default function LeavesPanel({ employees }: Props) {
     setError(null);
     try {
       await createLeave({
-        employeeId: Number(form.employeeId),
+        employeeId: isAdmin ? Number(form.employeeId) : 0,   // personelde backend token'ı kullanır
         startDate: form.startDate,
         endDate: form.endDate,
         type: form.type,
@@ -45,14 +54,21 @@ export default function LeavesPanel({ employees }: Props) {
     }
   }
 
-  async function handleDelete(leave: Leave) {
-    if (!window.confirm(`${leave.employeeName} için izin silinsin mi?`)) return;
+  // Liste üzerindeki işlemler (onayla / reddet / sil) için ortak yardımcı
+  async function run(action: () => Promise<unknown>) {
+    setListError(null);
     try {
-      await deleteLeave(leave.id);
+      await action();
       await load();
     } catch (e) {
       setListError((e as Error).message);
     }
+  }
+
+  function handleDelete(leave: Leave) {
+    const msg = isAdmin ? `${leave.employeeName} için izin silinsin mi?` : 'İzin talebiniz geri çekilsin mi?';
+    if (!window.confirm(msg)) return;
+    run(() => deleteLeave(leave.id));
   }
 
   // İzindeki iş günü sayısı (hafta sonları hariç)
@@ -68,20 +84,30 @@ export default function LeavesPanel({ employees }: Props) {
     return count;
   }
 
+  const pendingCount = leaves.filter((l) => l.status === 'Pending').length;
+
   return (
     <div className="layout">
       <form className="card form" onSubmit={handleSubmit}>
-        <h2>İzin Ekle</h2>
-        <label>
-          Personel
-          <select value={form.employeeId}
-            onChange={(e) => setForm({ ...form, employeeId: Number(e.target.value) })} required>
-            <option value={0} disabled>Seçiniz</option>
-            {active.map((emp) => (
-              <option key={emp.id} value={emp.id}>{emp.firstName} {emp.lastName}</option>
-            ))}
-          </select>
-        </label>
+        <h2>{isAdmin ? 'İzin Ekle' : 'İzin Talep Et'}</h2>
+        <p className="muted small">
+          {isAdmin
+            ? 'Yöneticinin eklediği izin doğrudan onaylı olur.'
+            : 'Talebiniz yönetici onayladıktan sonra maaş hesabına yansır.'}
+        </p>
+
+        {isAdmin && (
+          <label>
+            Personel
+            <select value={form.employeeId}
+              onChange={(e) => setForm({ ...form, employeeId: Number(e.target.value) })} required>
+              <option value={0} disabled>Seçiniz</option>
+              {active.map((emp) => (
+                <option key={emp.id} value={emp.id}>{emp.firstName} {emp.lastName}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="row">
           <label>
             Başlangıç
@@ -106,12 +132,15 @@ export default function LeavesPanel({ employees }: Props) {
           <input value={form.note} maxLength={200} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </label>
         {error && <div className="alert">{error}</div>}
-        <button className="btn btn-primary" type="submit">İzni Kaydet</button>
+        <button className="btn btn-primary" type="submit">{isAdmin ? 'İzni Kaydet' : 'Talep Gönder'}</button>
       </form>
 
       <section className="card">
         <div className="card-header">
-          <h2>İzinler</h2>
+          <h2>
+            {isAdmin ? 'İzinler' : 'İzinlerim'}
+            {isAdmin && pendingCount > 0 && <span className="badge badge-amber ml">{pendingCount} onay bekliyor</span>}
+          </h2>
           <button className="btn btn-secondary" onClick={load}>Yenile</button>
         </div>
         {listError && <div className="alert">{listError}</div>}
@@ -122,10 +151,11 @@ export default function LeavesPanel({ employees }: Props) {
             <table>
               <thead>
                 <tr>
-                  <th>Personel</th>
+                  {isAdmin && <th>Personel</th>}
                   <th>Tarih aralığı</th>
                   <th className="right">İş günü</th>
                   <th>Tür</th>
+                  <th>Durum</th>
                   <th>Not</th>
                   <th></th>
                 </tr>
@@ -133,17 +163,24 @@ export default function LeavesPanel({ employees }: Props) {
               <tbody>
                 {leaves.map((l) => (
                   <tr key={l.id}>
-                    <td className="strong">{l.employeeName}</td>
+                    {isAdmin && <td className="strong">{l.employeeName}</td>}
                     <td>{formatDate(l.startDate)} – {formatDate(l.endDate)}</td>
                     <td className="right">{workDayCount(l)}</td>
-                    <td>
-                      {l.type === 'Paid'
-                        ? <span className="badge badge-green">Ücretli</span>
-                        : <span className="badge badge-amber">Ücretsiz</span>}
-                    </td>
+                    <td>{l.type === 'Paid' ? 'Ücretli' : 'Ücretsiz'}</td>
+                    <td><span className={`badge ${STATUS_LABEL[l.status].css}`}>{STATUS_LABEL[l.status].text}</span></td>
                     <td className="muted">{l.note ?? '—'}</td>
-                    <td className="right">
-                      <button className="btn btn-danger" onClick={() => handleDelete(l)}>Sil</button>
+                    <td className="right actions">
+                      {isAdmin && l.status === 'Pending' && (
+                        <>
+                          <button className="btn btn-success" onClick={() => run(() => approveLeave(l.id))}>Onayla</button>
+                          <button className="btn btn-warning" onClick={() => run(() => rejectLeave(l.id))}>Reddet</button>
+                        </>
+                      )}
+                      {(isAdmin || l.status === 'Pending') && (
+                        <button className="btn btn-danger" onClick={() => handleDelete(l)}>
+                          {isAdmin ? 'Sil' : 'Geri çek'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

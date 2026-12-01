@@ -1,6 +1,20 @@
 # Personel Takip Sistemi (MVP)
 
-Personel listesi, ekleme ve silme işlemleri yapılan; ileride giriş-çıkış saatleri, izinler ve maaş hesaplaması eklenecek bir web uygulaması.
+Personel yönetimi, günlük giriş-çıkış kaydı, izin talebi/onayı ve bunlara göre maaş hesaplaması yapan web uygulaması. JWT ile giriş ve rol bazlı yetkilendirme (Yönetici / Personel) vardır.
+
+## Roller
+
+| Rol | Yapabildikleri |
+|---|---|
+| **Yönetici** | Personel ekler/siler, herkesin giriş-çıkışını izler, geçmiş güne düzeltme kaydı girer, izin ekler, izin taleplerini onaylar/reddeder, maaş raporunu görür. Kimse adına "işe başladım/bitirdim" yapamaz. |
+| **Personel** | Sadece kendi "işe başladım / işi bitirdim" kaydını yapar, kendi kayıtlarını ve maaşını görür, izin talep eder. |
+
+## Demo hesaplar (sadece geliştirme ortamı)
+
+| Rol | E-posta | Şifre |
+|---|---|---|
+| Yönetici | admin@firma.com | Admin123! |
+| Personel | ayse@firma.com, mehmet@firma.com, zeynep@firma.com | Personel123! |
 
 ## Mimari
 

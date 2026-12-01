@@ -15,6 +15,7 @@ const emptyForm = {
   shiftEnd: '18:00',
   hireDate: '',
   terminationDate: '',
+  password: '',
 };
 
 // Personel ekleme formu
@@ -43,6 +44,7 @@ export default function EmployeeForm({ onSubmit }: Props) {
         shiftEnd: `${form.shiftEnd}:00`,
         hireDate: form.hireDate,
         terminationDate: form.terminationDate || null,
+        password: form.password || null,
       });
       setForm(emptyForm); // başarılıysa formu temizle
     } catch (err) {
@@ -109,6 +111,18 @@ export default function EmployeeForm({ onSubmit }: Props) {
           />
         </label>
       </div>
+
+      <label>
+        Giriş şifresi (en az 6 karakter)
+        <input
+          type="password"
+          minLength={6}
+          value={form.password}
+          onChange={(e) => update('password', e.target.value)}
+          required
+        />
+      </label>
+      <p className="muted small">Personel bu e-posta ve şifreyle sisteme giriş yapar.</p>
 
       {error && <div className="alert">{error}</div>}
 

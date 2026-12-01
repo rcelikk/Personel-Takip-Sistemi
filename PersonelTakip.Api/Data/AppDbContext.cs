@@ -13,6 +13,7 @@ public class AppDbContext : DbContext
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Attendance> Attendances => Set<Attendance>();
     public DbSet<Leave> Leaves => Set<Leave>();
+    public DbSet<User> Users => Set<User>();
 
     // Tablo kuralları: zorunlu alanlar, uzunluklar, benzersizlik, ilişkiler...
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -32,8 +33,8 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.Employee).WithMany()
                 .HasForeignKey(x => x.EmployeeId)
                 .OnDelete(DeleteBehavior.Cascade);
-            // Bir personelin aynı gün için tek kaydı olabilir
-            e.HasIndex(x => new { x.EmployeeId, x.WorkDate }).IsUnique();
+            // Personel + gün üzerinden hızlı arama için index (bir günde birden fazla oturum olabilir
+            e.HasIndex(x => new { x.EmployeeId, x.WorkDate });
         });
 
         modelBuilder.Entity<Leave>(e =>
@@ -42,6 +43,20 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.EmployeeId)
                 .OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.Note).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<User>(e =>
+        {
+            e.Property(x => x.Email).IsRequired().HasMaxLength(100);
+            e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.DisplayName).IsRequired().HasMaxLength(100);
+            e.Property(x => x.PasswordHash).IsRequired();
+            // Rol veritabanında sayı değil "Admin" / "Employee" yazısı olarak dursun (okunabilir olsun)
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
+            // Bire bir ilişki: bir personelin en fazla bir hesabı olur; personel silinirse hesabı da silinir
+            e.HasOne(x => x.Employee).WithOne()
+                .HasForeignKey<User>(x => x.EmployeeId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

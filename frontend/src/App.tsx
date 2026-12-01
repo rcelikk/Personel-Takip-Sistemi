@@ -1,27 +1,84 @@
 import { useEffect, useState } from 'react';
 import { createEmployee, deleteEmployee, getEmployees } from './api';
-import type { Employee, EmployeeRequest } from './types';
+import { AUTH_EXPIRED_EVENT, clearLogin, getSavedUser } from './auth';
+import type { Employee, EmployeeRequest, UserInfo } from './types';
+import LoginPage from './components/LoginPage';
 import EmployeeForm from './components/EmployeeForm';
 import EmployeeTable from './components/EmployeeTable';
 import AttendancePanel from './components/AttendancePanel';
+import MyDayPanel from './components/MyDayPanel';
 import LeavesPanel from './components/LeavesPanel';
 import PayrollPanel from './components/PayrollPanel';
 import { formatMoney } from './format';
 import './App.css';
 
-type Tab = 'employees' | 'attendance' | 'leaves' | 'payroll';
-
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'employees', label: 'Personel' },
-  { key: 'attendance', label: 'Giriş-Çıkış' },
-  { key: 'leaves', label: 'İzinler' },
-  { key: 'payroll', label: 'Maaş Raporu' },
-];
-
-// Ana bileşen: personel listesini (state) tutar, sekmeleri yönetir,
-// veriyi alt bileşenlere (props) dağıtır.
+// En üst bileşen: kim giriş yaptı? -> giriş ekranı mı, yönetici ekranı mı, personel ekranı mı?
 export default function App() {
-  const [tab, setTab] = useState<Tab>('employees');
+  const [user, setUser] = useState<UserInfo | null>(getSavedUser());
+
+  // Token süresi dolarsa (API 401 dönerse) giriş ekranına dön
+  useEffect(() => {
+    const onExpired = () => setUser(null);
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, []);
+
+  function logout() {
+    clearLogin();
+    setUser(null);
+  }
+
+  if (!user) return <LoginPage onLogin={setUser} />;
+
+  return (
+    <div className="page">
+      <header className="header">
+        <div>
+          <h1>Personel Takip Sistemi</h1>
+          <p className="subtitle">Personel, giriş-çıkış, izin ve maaş yönetimi · MVP</p>
+        </div>
+        <div className="user-box">
+          <div>
+            <div className="strong">{user.displayName}</div>
+            <div className="muted small-text">{user.role === 'Admin' ? 'Yönetici' : 'Personel'} · {user.email}</div>
+          </div>
+          <button className="btn btn-secondary" onClick={logout}>Çıkış</button>
+        </div>
+      </header>
+
+      {user.role === 'Admin' ? <AdminView /> : <EmployeeView />}
+    </div>
+  );
+}
+
+// ---------------- PERSONEL GÖRÜNÜMÜ ----------------
+type EmployeeTab = 'today' | 'leaves' | 'payroll';
+
+function EmployeeView() {
+  const [tab, setTab] = useState<EmployeeTab>('today');
+  return (
+    <>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          { key: 'today', label: 'Bugün' },
+          { key: 'leaves', label: 'İzinlerim' },
+          { key: 'payroll', label: 'Maaşım' },
+        ]}
+      />
+      {tab === 'today' && <MyDayPanel />}
+      {tab === 'leaves' && <LeavesPanel isAdmin={false} employees={[]} />}
+      {tab === 'payroll' && <PayrollPanel mine />}
+    </>
+  );
+}
+
+// ---------------- YÖNETİCİ GÖRÜNÜMÜ ----------------
+type AdminTab = 'employees' | 'attendance' | 'leaves' | 'payroll';
+
+function AdminView() {
+  const [tab, setTab] = useState<AdminTab>('employees');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +110,7 @@ export default function App() {
 
   async function handleDelete(employee: Employee) {
     const ok = window.confirm(
-      `${employee.firstName} ${employee.lastName} silinsin mi? Giriş-çıkış ve izin kayıtları da silinir.`,
+      `${employee.firstName} ${employee.lastName} silinsin mi? Giriş hesabı, giriş-çıkış ve izin kayıtları da silinir.`,
     );
     if (!ok) return;
     try {
@@ -68,12 +125,7 @@ export default function App() {
   const totalSalary = active.reduce((sum, e) => sum + e.monthlySalary, 0);
 
   return (
-    <div className="page">
-      <header className="header">
-        <h1>Personel Takip Sistemi</h1>
-        <p className="subtitle">Personel, giriş-çıkış, izin ve maaş yönetimi</p>
-      </header>
-
+    <>
       <section className="stats">
         <div className="stat">
           <span className="stat-label">Toplam personel</span>
@@ -89,17 +141,16 @@ export default function App() {
         </div>
       </section>
 
-      <nav className="tabs">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            className={`tab ${tab === t.key ? 'active' : ''}`}
-            onClick={() => setTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          { key: 'employees', label: 'Personel' },
+          { key: 'attendance', label: 'Giriş-Çıkış' },
+          { key: 'leaves', label: 'İzinler' },
+          { key: 'payroll', label: 'Maaş Raporu' },
+        ]}
+      />
 
       {error && <div className="alert">{error}</div>}
 
@@ -120,10 +171,27 @@ export default function App() {
             </main>
           )}
           {tab === 'attendance' && <AttendancePanel employees={employees} />}
-          {tab === 'leaves' && <LeavesPanel employees={employees} />}
+          {tab === 'leaves' && <LeavesPanel isAdmin employees={employees} />}
           {tab === 'payroll' && <PayrollPanel />}
         </>
       )}
-    </div>
+    </>
+  );
+}
+
+// ---------------- Ortak sekme çubuğu ----------------
+function Tabs<T extends string>({ value, onChange, items }: {
+  value: T;
+  onChange: (key: T) => void;
+  items: { key: T; label: string }[];
+}) {
+  return (
+    <nav className="tabs">
+      {items.map((t) => (
+        <button key={t.key} className={`tab ${value === t.key ? 'active' : ''}`} onClick={() => onChange(t.key)}>
+          {t.label}
+        </button>
+      ))}
+    </nav>
   );
 }

@@ -7,7 +7,7 @@ namespace PersonelTakip.Api.Services;
 
 public interface IAttendanceService
 {
-    Task<List<AttendanceDto>> GetByDateAsync(DateOnly? date);
+    Task<List<AttendanceDto>> GetByDateAsync(DateOnly? date, int? employeeId);
     Task<List<AttendanceDto>> GetByEmployeeAsync(int employeeId, int year, int month);
     Task<AttendanceDto> CheckInAsync(int employeeId);
     Task<AttendanceDto> CheckOutAsync(int employeeId);
@@ -29,14 +29,17 @@ public class AttendanceService : IAttendanceService
         _logger = logger;
     }
 
-    // Bir günün tüm kayıtları (tarih verilmezse bugün)
-    public async Task<List<AttendanceDto>> GetByDateAsync(DateOnly? date)
+    // Bir günün kayıtları (tarih verilmezse bugün).
+    // employeeId verilirse sadece o personelin kaydı (personel sadece kendini görür).
+    public async Task<List<AttendanceDto>> GetByDateAsync(DateOnly? date, int? employeeId)
     {
         var day = date ?? _clock.Today;
-        var list = await _db.Attendances
+        var query = _db.Attendances
             .Include(a => a.Employee)
-            .Where(a => a.WorkDate == day)
-            .ToListAsync();
+            .Where(a => a.WorkDate == day);
+        if (employeeId is not null)
+            query = query.Where(a => a.EmployeeId == employeeId);
+        var list = await query.ToListAsync();
         return list.Select(a => a.ToDto()).ToList();
     }
 
@@ -62,10 +65,10 @@ public class AttendanceService : IAttendanceService
         var today = _clock.Today;
         EnsureEmployedOn(employee, today);
 
-        var exists = await _db.Attendances.AnyAsync(a => a.EmployeeId == employeeId && a.WorkDate == today);
-        if (exists)
-            throw new ArgumentException("Bu personel bugün zaten işe başladı.");
-
+        var hasOpenSession = await _db.Attendances.AnyAsync(a => a.EmployeeId == employeeId && a.WorkDate == today && a.CheckOut == null);
+        if (hasOpenSession)
+            throw new ArgumentException("Açık bir oturumunuz var. Önce 'İşi bitirdim' demelisiniz.");
+        
         var now = _clock.Now;
         var attendance = new Attendance
         {
@@ -89,11 +92,9 @@ public class AttendanceService : IAttendanceService
         var today = _clock.Today;
         var attendance = await _db.Attendances
             .Include(a => a.Employee)
-            .FirstOrDefaultAsync(a => a.EmployeeId == employeeId && a.WorkDate == today)
-            ?? throw new ArgumentException("Bugün için giriş kaydı yok. Önce 'İşe başladım' kullanılmalı.");
-
-        if (attendance.CheckOut is not null)
-            throw new ArgumentException("Bu personel bugün zaten işi bitirdi.");
+            .FirstOrDefaultAsync(a => a.EmployeeId == employeeId && a.WorkDate == today && a.CheckOut == null)
+            ?? throw new ArgumentException("Açık bir oturumunuz yok. Önce 'İşe başladım' demelisiniz.");
+        
 
         var now = _clock.Now;
         attendance.CheckOut = new TimeOnly(now.Hour, now.Minute);
@@ -115,9 +116,13 @@ public class AttendanceService : IAttendanceService
             throw new ArgumentException("İleri bir tarih için kayıt girilemez.");
         EnsureEmployedOn(employee, r.WorkDate);
 
-        var exists = await _db.Attendances.AnyAsync(a => a.EmployeeId == r.EmployeeId && a.WorkDate == r.WorkDate);
-        if (exists)
-            throw new ArgumentException("Bu personelin o gün için zaten kaydı var.");
+        var overlaps = await _db.Attendances.AnyAsync(a =>
+            a.EmployeeId == r.EmployeeId &&
+            a.WorkDate == r.WorkDate &&
+            a.CheckIn < r.CheckOut &&
+            (a.CheckOut == null || r.CheckIn < a.CheckOut));
+        if (overlaps)
+            throw new ArgumentException("Bu saatlerle çakışan başka bir oturum var.");
 
         var attendance = new Attendance
         {

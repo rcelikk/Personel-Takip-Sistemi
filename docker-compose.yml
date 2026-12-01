@@ -25,6 +25,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       # Container içinden veritabanına "localhost" ile değil servis adı "db" ile ulaşılır
       ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=personeldb;Username=personel;Password=personel123"
+      # JWT token'larını imzalayan gizli anahtar (gerçek ortamda bu bir "secret" olarak saklanır, koda yazılmaz)
+      Jwt__Key: "docker-ortami-icin-gizli-anahtar-en-az-32-karakter-uzunlugunda"
     ports:
       - "5080:8080"          # Mac'in 5080 portu -> API'nin container içindeki 8080 portu
     depends_on:

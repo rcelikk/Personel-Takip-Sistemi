@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using PersonelTakip.Api.Entities;
 
 namespace PersonelTakip.Api.Data;
@@ -5,10 +6,43 @@ namespace PersonelTakip.Api.Data;
 // Tablolar boşsa demo için örnek veri ekler.
 public static class SeedData
 {
-    public static void Seed(AppDbContext db, ILogger logger)
+    // Demo şifreleri (sadece geliştirme ortamı için!)
+    public const string AdminEmail = "admin@firma.com";
+    public const string AdminPassword = "Admin123!";
+    public const string EmployeePassword = "Personel123!";
+
+    public static void Seed(AppDbContext db, IPasswordHasher<User> hasher, ILogger logger)
     {
         SeedEmployees(db, logger);
         SeedNovemberDemo(db, logger);
+        SeedUsers(db, hasher, logger);
+    }
+
+    // Kullanıcı tablosu boşsa: 1 yönetici hesabı + mevcut her personel için bir giriş hesabı
+    private static void SeedUsers(AppDbContext db, IPasswordHasher<User> hasher, ILogger logger)
+    {
+        if (db.Users.Any())
+            return;
+
+        var admin = new User { Email = AdminEmail, DisplayName = "Sistem Yöneticisi", Role = UserRole.Admin };
+        admin.PasswordHash = hasher.HashPassword(admin, AdminPassword);
+        db.Users.Add(admin);
+
+        foreach (var e in db.Employees.ToList())
+        {
+            var user = new User
+            {
+                Email = e.Email,
+                DisplayName = $"{e.FirstName} {e.LastName}",
+                Role = UserRole.Employee,
+                EmployeeId = e.Id
+            };
+            user.PasswordHash = hasher.HashPassword(user, EmployeePassword);
+            db.Users.Add(user);
+        }
+
+        db.SaveChanges();
+        logger.LogInformation("Demo kullanıcı hesapları eklendi: 1 yönetici + personel hesapları");
     }
 
     private static void SeedEmployees(AppDbContext db, ILogger logger)

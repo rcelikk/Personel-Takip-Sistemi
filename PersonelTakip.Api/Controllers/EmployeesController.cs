@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PersonelTakip.Api.Dtos;
 using PersonelTakip.Api.Services;
@@ -7,6 +8,7 @@ namespace PersonelTakip.Api.Controllers;
 // CONTROLLER: HTTP isteğini karşılar, servisi çağırır, uygun HTTP cevabını döner.
 // İş kuralı içermez; ince tutulur.
 [ApiController]                    // otomatik model doğrulama (400) vb. sağlar
+[Authorize(Roles = "Admin")]       // bu controller'daki her şey SADECE yöneticiye açık
 [Route("api/employees")]           // bu controller'ın adresi
 public class EmployeesController : ControllerBase
 {

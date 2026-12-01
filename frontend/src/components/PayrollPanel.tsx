@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
-import { getPayroll } from '../api';
+import { getMyPayroll, getPayroll } from '../api';
 import type { Payroll } from '../types';
 import { currentMonthIso, formatHours, formatMoney } from '../format';
 
-// Maaş raporu: seçilen ay için her personelin hesaplanmış maaşı
-export default function PayrollPanel() {
+interface Props {
+  mine?: boolean;   // true: personelin kendi maaşı, false: yöneticinin tüm personel raporu
+}
+
+// Maaş raporu: seçilen ay için hesaplanmış maaş
+export default function PayrollPanel({ mine = false }: Props) {
   const [month, setMonth] = useState(currentMonthIso());
   const [rows, setRows] = useState<Payroll[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -15,7 +19,7 @@ export default function PayrollPanel() {
     setLoading(true);
     setError(null);
     try {
-      setRows(await getPayroll(y, m));
+      setRows(mine ? await getMyPayroll(y, m) : await getPayroll(y, m));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -32,7 +36,7 @@ export default function PayrollPanel() {
     <div className="stack">
       <section className="card">
         <div className="card-header">
-          <h2>Maaş Raporu</h2>
+          <h2>{mine ? 'Maaşım' : 'Maaş Raporu'}</h2>
           <div className="toolbar">
             <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
             <button className="btn btn-secondary" onClick={load}>Hesapla</button>
@@ -78,7 +82,7 @@ export default function PayrollPanel() {
                   </tr>
                 ))}
               </tbody>
-              {rows.length > 0 && (
+              {!mine && rows.length > 0 && (
                 <tfoot>
                   <tr>
                     <td className="strong">Toplam</td>
@@ -99,7 +103,7 @@ export default function PayrollPanel() {
           <li><b>Saatlik ücret</b> = aylık maaş ÷ (ayın iş günü × günlük mesai saati). Hafta sonları iş günü sayılmaz.</li>
           <li><b>Eksik saat</b>: geç gelme / erken çıkma. Sadece mesai saatleri içinde kalan süre sayılır (09:00–18:00 mesaisi olan biri 10:00–16:00 çalıştıysa 3 saat eksik).</li>
           <li><b>Gelmedi</b>: geçmiş bir iş günü için giriş kaydı yoksa tüm gün kesilir.</li>
-          <li><b>Ücretli izin</b> kesilmez, <b>ücretsiz izin</b> tüm gün kesilir.</li>
+          <li><b>Ücretli izin</b> kesilmez, <b>ücretsiz izin</b> tüm gün kesilir. Sadece <b>onaylanmış</b> izinler hesaba girer.</li>
           <li><b>Kadro dışı gün</b>: işe girişten önceki veya ayrılıştan sonraki iş günleri ödenmez.</li>
           <li>Bugün ve ileri tarihler, gün henüz tamamlanmadığı için kesintiye girmez. Fazla mesai ödenmez.</li>
         </ul>
