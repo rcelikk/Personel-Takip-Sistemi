@@ -39,16 +39,9 @@ public class EmployeesController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<EmployeeDto>> Create(EmployeeRequest request)
     {
-        try
-        {
             var created = await _service.CreateAsync(request);
             // 201 Created + yeni kaydın adresi
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { error = ex.Message });  // 400
-        }
     }
 
     // PUT api/employees/5  -> personel güncelle
