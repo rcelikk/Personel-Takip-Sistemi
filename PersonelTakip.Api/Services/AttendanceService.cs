@@ -39,7 +39,10 @@ public class AttendanceService : IAttendanceService
             .Where(a => a.WorkDate == day);
         if (employeeId is not null)
             query = query.Where(a => a.EmployeeId == employeeId);
-        var list = await query.ToListAsync();
+        var list = await query
+            .OrderBy(a => a.Employee!.FirstName)
+            .ThenBy(a => a.CheckIn)
+            .ToListAsync();
         return list.Select(a => a.ToDto()).ToList();
     }
 
@@ -52,6 +55,7 @@ public class AttendanceService : IAttendanceService
             .Include(a => a.Employee)
             .Where(a => a.EmployeeId == employeeId && a.WorkDate >= first && a.WorkDate <= last)
             .OrderBy(a => a.WorkDate)
+            .ThenBy(a => a.CheckIn)
             .ToListAsync();
         return list.Select(a => a.ToDto()).ToList();
     }
@@ -60,14 +64,17 @@ public class AttendanceService : IAttendanceService
     public async Task<AttendanceDto> CheckInAsync(int employeeId)
     {
         var employee = await _db.Employees.FindAsync(employeeId)
-            ?? throw new KeyNotFoundException("Personel bulunamadı.");
+                       ?? throw new KeyNotFoundException("Personel bulunamadı.");
 
         var today = _clock.Today;
         EnsureEmployedOn(employee, today);
 
-        var exists = await _db.Attendances.AnyAsync(a => a.EmployeeId == employeeId && a.WorkDate == today);
-        if (exists)
-            throw new ArgumentException("Bu personel bugün zaten işe başladı.");
+        var hasOpenSession = await _db.Attendances.AnyAsync(a =>
+            a.EmployeeId == employeeId &&
+            a.WorkDate == today &&
+            a.CheckOut == null);
+        if (hasOpenSession)
+            throw new ArgumentException("Açık bir oturumunuz var. Önce 'İşi bitirdim' demelisiniz.");
 
         var now = _clock.Now;
         var attendance = new Attendance
@@ -75,7 +82,7 @@ public class AttendanceService : IAttendanceService
             EmployeeId = employeeId,
             Employee = employee,
             WorkDate = today,
-            CheckIn = new TimeOnly(now.Hour, now.Minute)   // saniyeleri at
+            CheckIn = new TimeOnly(now.Hour, now.Minute) // saniyeleri at
         };
 
         _db.Attendances.Add(attendance);
@@ -86,17 +93,18 @@ public class AttendanceService : IAttendanceService
         return attendance.ToDto();
     }
 
-    // "İşi bitirdim": bugünün kaydına çıkış saatini yazar
+    // "İşi bitirdim": bugünün AÇIK oturumuna çıkış saatini yazar
     public async Task<AttendanceDto> CheckOutAsync(int employeeId)
     {
         var today = _clock.Today;
         var attendance = await _db.Attendances
-            .Include(a => a.Employee)
-            .FirstOrDefaultAsync(a => a.EmployeeId == employeeId && a.WorkDate == today)
-            ?? throw new ArgumentException("Bugün için giriş kaydı yok. Önce 'İşe başladım' kullanılmalı.");
-
-        if (attendance.CheckOut is not null)
-            throw new ArgumentException("Bu personel bugün zaten işi bitirdi.");
+                             .Include(a => a.Employee)
+                             .FirstOrDefaultAsync(a =>
+                                 a.EmployeeId == employeeId &&
+                                 a.WorkDate == today &&
+                                 a.CheckOut == null)
+                         ?? throw new ArgumentException(
+                             "Açık bir oturumunuz yok. Önce 'İşe başladım' demelisiniz.");
 
         var now = _clock.Now;
         attendance.CheckOut = new TimeOnly(now.Hour, now.Minute);
@@ -110,7 +118,7 @@ public class AttendanceService : IAttendanceService
     public async Task<AttendanceDto> AddManualAsync(ManualAttendanceRequest r)
     {
         var employee = await _db.Employees.FindAsync(r.EmployeeId)
-            ?? throw new KeyNotFoundException("Personel bulunamadı.");
+                       ?? throw new KeyNotFoundException("Personel bulunamadı.");
 
         if (r.CheckOut <= r.CheckIn)
             throw new ArgumentException("Çıkış saati, giriş saatinden sonra olmalı.");
@@ -118,9 +126,14 @@ public class AttendanceService : IAttendanceService
             throw new ArgumentException("İleri bir tarih için kayıt girilemez.");
         EnsureEmployedOn(employee, r.WorkDate);
 
-        var exists = await _db.Attendances.AnyAsync(a => a.EmployeeId == r.EmployeeId && a.WorkDate == r.WorkDate);
-        if (exists)
-            throw new ArgumentException("Bu personelin o gün için zaten kaydı var.");
+        // Aynı gün başka oturumlar olabilir ama saatleri çakışmamalı
+        var overlaps = await _db.Attendances.AnyAsync(a =>
+            a.EmployeeId == r.EmployeeId &&
+            a.WorkDate == r.WorkDate &&
+            a.CheckIn < r.CheckOut &&
+            (a.CheckOut == null || r.CheckIn < a.CheckOut));
+        if (overlaps)
+            throw new ArgumentException("Bu saatlerle çakışan başka bir oturum var.");
 
         var attendance = new Attendance
         {

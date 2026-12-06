@@ -97,25 +97,37 @@ public class PayrollService : IPayrollService
                     continue;
                 }
                 
-                // 3) Bugün veya ileri bir tarih: gün henüz bitmedi, kesinti yok
-                var record = attendances.FirstOrDefault(a => a.EmployeeId == emp.Id && a.WorkDate == day);
+                // 3) O günün TÜM oturumları (günde birden fazla oturum olabilir)
+                var records = attendances
+                    .Where(a => a.EmployeeId == emp.Id && a.WorkDate == day)
+                    .ToList();
+
+                // 4) Bugün veya ileri bir tarih: gün henüz bitmedi, sadece kapanmış oturumları say, kesinti yok
                 if (day >= today)
                 {
-                    if (record?.CheckOut is not null)
-                        workedHours += HoursInsideShift(emp, record.CheckIn, record.CheckOut.Value);
+                    foreach (var r in records.Where(r => r.CheckOut is not null))
+                        workedHours += HoursInsideShift(emp, r.CheckIn, r.CheckOut!.Value);
                     continue;
                 }
 
-                // 4) Geçmiş gün, kayıt yok -> gelmedi
-                if (record is null)
+                // 5) Geçmiş gün, hiç oturum yok -> gelmedi
+                if (records.Count == 0)
                 {
                     absentDays++;
                     continue;
                 }
 
-                // 5) Kayıt var -> mesai içinde kalan süreyi say
-                var checkOut = record.CheckOut ?? emp.ShiftEnd;   // çıkış unutulduysa mesai bitişi kabul edilir
-                var worked = HoursInsideShift(emp, record.CheckIn, checkOut);
+                // 6) Geçmiş gün: bütün oturumların mesai içindeki sürelerini topla
+                decimal worked = 0;
+                foreach (var r in records)
+                {
+                    var checkOut = r.CheckOut ?? emp.ShiftEnd;   // çıkış unutulduysa mesai bitişi kabul edilir
+                    worked += HoursInsideShift(emp, r.CheckIn, checkOut);
+                }
+
+                // Güvenlik: oturumlar bir şekilde çakışırsa günlük mesaiyi aşmasın
+                worked = Math.Min(worked, dailyHours);
+
                 workedHours += worked;
                 missingHours += dailyHours - worked;
             }
