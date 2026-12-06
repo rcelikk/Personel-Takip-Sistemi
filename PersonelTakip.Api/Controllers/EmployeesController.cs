@@ -7,9 +7,9 @@ namespace PersonelTakip.Api.Controllers;
 
 // CONTROLLER: HTTP isteğini karşılar, servisi çağırır, uygun HTTP cevabını döner.
 // İş kuralı içermez; ince tutulur.
-[ApiController]                    // otomatik model doğrulama (400) vb. sağlar
-[Authorize(Roles = "Admin")]       // bu controller'daki her şey SADECE yöneticiye açık
-[Route("api/employees")]           // bu controller'ın adresi
+[ApiController] // otomatik model doğrulama (400) vb. sağlar
+[Authorize(Roles = "Admin")] // bu controller'daki her şey SADECE yöneticiye açık
+[Route("api/employees")] // bu controller'ın adresi
 public class EmployeesController : ControllerBase
 {
     private readonly IEmployeeService _service;
@@ -23,7 +23,7 @@ public class EmployeesController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<EmployeeDto>>> GetAll()
     {
-        return Ok(await _service.GetAllAsync());          // 200 OK
+        return Ok(await _service.GetAllAsync()); // 200 OK
     }
 
     // GET api/employees/5  -> tek personel
@@ -31,17 +31,17 @@ public class EmployeesController : ControllerBase
     public async Task<ActionResult<EmployeeDto>> GetById(int id)
     {
         var employee = await _service.GetByIdAsync(id);
-        if (employee is null) return NotFound();          // 404
-        return Ok(employee);                               // 200
+        if (employee is null) return NotFound(); // 404
+        return Ok(employee); // 200
     }
 
     // POST api/employees  -> personel ekle
     [HttpPost]
     public async Task<ActionResult<EmployeeDto>> Create(EmployeeRequest request)
     {
-            var created = await _service.CreateAsync(request);
-            // 201 Created + yeni kaydın adresi
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+        var created = await _service.CreateAsync(request);
+        // 201 Created + yeni kaydın adresi
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     // PUT api/employees/5  -> personel güncelle
@@ -51,8 +51,8 @@ public class EmployeesController : ControllerBase
         try
         {
             var updated = await _service.UpdateAsync(id, request);
-            if (updated is null) return NotFound();        // 404
-            return Ok(updated);                            // 200
+            if (updated is null) return NotFound(); // 404
+            return Ok(updated); // 200
         }
         catch (ArgumentException ex)
         {
@@ -65,7 +65,7 @@ public class EmployeesController : ControllerBase
     public async Task<IActionResult> Delete(int id)
     {
         var deleted = await _service.DeleteAsync(id);
-        if (!deleted) return NotFound();                   // 404
-        return NoContent();                                // 204
+        if (!deleted) return NotFound(); // 404
+        return NoContent(); // 204
     }
 }
