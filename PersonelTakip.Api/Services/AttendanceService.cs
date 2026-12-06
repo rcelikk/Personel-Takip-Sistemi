@@ -124,6 +124,11 @@ public class AttendanceService : IAttendanceService
             throw new ArgumentException("Çıkış saati, giriş saatinden sonra olmalı.");
         if (r.WorkDate > _clock.Today)
             throw new ArgumentException("İleri bir tarih için kayıt girilemez.");
+        
+        // Bugün için: çıkış saati şu anki saati geçemez (henüz yaşanmamış saat kaydedilemez)
+        var now = _clock.Now;
+        if (r.WorkDate == _clock.Today && r.CheckOut > new TimeOnly(now.Hour, now.Minute))
+            throw new ArgumentException("Henüz gelmemiş bir saat için kayıt girilemez.");
         EnsureEmployedOn(employee, r.WorkDate);
 
         // Aynı gün başka oturumlar olabilir ama saatleri çakışmamalı
