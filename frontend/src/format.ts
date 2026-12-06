@@ -8,8 +8,16 @@ export const formatDate = (value: string) =>
 
 export const formatTime = (value: string | null) => (value ? value.slice(0, 5) : '—'); // "09:00:00" -> "09:00"
 
-export const formatHours = (value: number) =>
-  `${value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} sa`;
+// Ondalık saati "7 sa 32 dk" biçiminde gösterir (7.53 -> "7 sa 32 dk")
+export function formatHours(value: number): string {
+  const totalMinutes = Math.round(value * 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  if (hours === 0) return `${minutes} dk`;
+  if (minutes === 0) return `${hours} sa`;
+  return `${hours} sa ${minutes} dk`;
+}
 
 // "09:00:00" ile "16:30:00" arasındaki süre (saat)
 export function hoursBetween(start: string, end: string | null): number | null {
