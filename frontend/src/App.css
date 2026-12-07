@@ -117,3 +117,14 @@ tfoot td { border-top: 2px solid #e5e7eb; border-bottom: none; }
 @media (max-width: 900px) {
   .layout, .stats { grid-template-columns: 1fr; }
 }
+
+/* Onay penceresi */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(17, 24, 39, 0.45);
+  display: flex; align-items: center; justify-content: center; z-index: 100;
+}
+.modal { background: #fff; border-radius: 12px; padding: 24px; width: min(420px, 90vw); box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+.modal p { margin: 0 0 20px; line-height: 1.5; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.btn-danger-solid { background: #dc2626; color: #fff; }
+.btn-danger-solid:hover { background: #b91c1c; }

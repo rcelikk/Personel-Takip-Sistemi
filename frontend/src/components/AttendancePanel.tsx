@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { addManualAttendance, deleteAttendance, getEmployeeAttendance, getTodayAttendance } from '../api';
 import type { Attendance, Employee } from '../types';
 import { currentMonthIso, formatDate, formatHours, formatTime, hoursBetween, todayIso } from '../format';
+import ConfirmDialog from './ConfirmDialog';
 
 interface Props {
   employees: Employee[];
@@ -25,6 +26,7 @@ export default function AttendancePanel({ employees }: Props) {
   // Düzeltme kaydı formu
   const [manual, setManual] = useState({ employeeId: 0, workDate: '', checkIn: '09:00', checkOut: '18:00' });
   const [manualError, setManualError] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<Attendance | null>(null);
 
   async function loadToday() {
     try {
@@ -65,8 +67,16 @@ export default function AttendancePanel({ employees }: Props) {
     }
   }
 
-  async function handleDelete(record: Attendance) {
-    if (!window.confirm(`${formatDate(record.workDate)} tarihli kayıt silinsin mi?`)) return;
+  // Sil'e basılınca: önce onay penceresini aç
+  function handleDelete(record: Attendance) {
+    setToDelete(record);
+  }
+
+  // Pencerede onaylanınca: gerçekten sil
+  async function confirmDelete() {
+    if (!toDelete) return;
+    const record = toDelete;
+    setToDelete(null);
     try {
       await deleteAttendance(record.id);
       await loadToday();
@@ -75,7 +85,6 @@ export default function AttendancePanel({ employees }: Props) {
       setError((e as Error).message);
     }
   }
-
   return (
     <div className="stack">
       {/* 1) BUGÜN (izleme) */}
@@ -176,6 +185,13 @@ export default function AttendancePanel({ employees }: Props) {
           <RecordsTable records={records} onDelete={handleDelete} />
         </section>
       </div>
+      {toDelete && (
+          <ConfirmDialog
+              message={`${formatDate(toDelete.workDate)} ${formatTime(toDelete.checkIn)} kaydı silinsin mi?`}
+              onConfirm={confirmDelete}
+              onCancel={() => setToDelete(null)}
+          />
+      )}
     </div>
   );
 }

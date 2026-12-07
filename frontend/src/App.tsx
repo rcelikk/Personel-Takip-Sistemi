@@ -11,6 +11,7 @@ import LeavesPanel from './components/LeavesPanel';
 import PayrollPanel from './components/PayrollPanel';
 import { formatMoney } from './format';
 import './App.css';
+import ConfirmDialog from './components/ConfirmDialog';
 
 // En üst bileşen: kim giriş yaptı? -> giriş ekranı mı, yönetici ekranı mı, personel ekranı mı?
 export default function App() {
@@ -82,7 +83,7 @@ function AdminView() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
+  const [toDelete, setToDelete] = useState<Employee | null>(null);
   // Personel listesini API'den yükle
   async function loadEmployees() {
     try {
@@ -108,11 +109,16 @@ function AdminView() {
     await loadEmployees();
   }
 
-  async function handleDelete(employee: Employee) {
-    const ok = window.confirm(
-      `${employee.firstName} ${employee.lastName} silinsin mi? Giriş hesabı, giriş-çıkış ve izin kayıtları da silinir.`,
-    );
-    if (!ok) return;
+  // Sil'e basılınca: hemen silme, önce onay penceresini aç
+  function handleDelete(employee: Employee) {
+    setToDelete(employee);
+  }
+
+  // Pencerede "Sil" onaylanınca: gerçekten sil
+  async function confirmDelete() {
+    if (!toDelete) return;
+    const employee = toDelete;
+    setToDelete(null);   // pencereyi kapat
     try {
       await deleteEmployee(employee.id);
       await loadEmployees();
@@ -120,7 +126,8 @@ function AdminView() {
       setError((e as Error).message);
     }
   }
-
+  
+  
   const active = employees.filter((e) => !e.terminationDate);
   const totalSalary = active.reduce((sum, e) => sum + e.monthlySalary, 0);
 
@@ -174,6 +181,13 @@ function AdminView() {
           {tab === 'leaves' && <LeavesPanel isAdmin employees={employees} />}
           {tab === 'payroll' && <PayrollPanel />}
         </>
+      )}
+      {toDelete && (
+          <ConfirmDialog
+              message={`${toDelete.firstName} ${toDelete.lastName} silinsin mi? Giriş hesabı, giriş-çıkış ve izin kayıtları da silinir.`}
+              onConfirm={confirmDelete}
+              onCancel={() => setToDelete(null)}
+          />
       )}
     </>
   );

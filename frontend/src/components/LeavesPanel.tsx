@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { approveLeave, createLeave, deleteLeave, getLeaves, rejectLeave } from '../api';
 import type { Employee, Leave, LeaveStatus, LeaveType } from '../types';
 import { formatDate } from '../format';
+import ConfirmDialog from './ConfirmDialog';
 
 interface Props {
   isAdmin: boolean;
@@ -25,6 +26,7 @@ export default function LeavesPanel({ isAdmin, employees }: Props) {
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<Leave | null>(null);
 
   async function load() {
     try {
@@ -65,12 +67,18 @@ export default function LeavesPanel({ isAdmin, employees }: Props) {
     }
   }
 
+  // Sil / Geri çek'e basılınca: önce onay penceresini aç
   function handleDelete(leave: Leave) {
-    const msg = isAdmin ? `${leave.employeeName} için izin silinsin mi?` : 'İzin talebiniz geri çekilsin mi?';
-    if (!window.confirm(msg)) return;
-    run(() => deleteLeave(leave.id));
+    setToDelete(leave);
   }
 
+  // Pencerede onaylanınca: gerçekten sil
+  function confirmDelete() {
+    if (!toDelete) return;
+    const leave = toDelete;
+    setToDelete(null);
+    run(() => deleteLeave(leave.id));
+  }
   // İzindeki iş günü sayısı (hafta sonları hariç)
   function workDayCount(l: Leave) {
     let count = 0;
@@ -189,6 +197,14 @@ export default function LeavesPanel({ isAdmin, employees }: Props) {
           </div>
         )}
       </section>
+      {toDelete && (
+          <ConfirmDialog
+              message={isAdmin ? `${toDelete.employeeName} için izin silinsin mi?` : 'İzin talebiniz geri çekilsin mi?'}
+              confirmText={isAdmin ? 'Sil' : 'Geri çek'}
+              onConfirm={confirmDelete}
+              onCancel={() => setToDelete(null)}
+          />
+      )}
     </div>
   );
 }
